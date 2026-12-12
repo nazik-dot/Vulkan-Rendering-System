@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <vector>
 #include <cstring>
+#include <map>
 
 const uint32_t WIDTH = 800; // 32 - фіксована ширина 32 біти
 const uint32_t HEIGHT = 600;
@@ -140,20 +141,20 @@ private:
         window = glfwCreateWindow(WIDTH, HEIGHT, "Vulkan", nullptr, nullptr);
     }
 
-    bool isDeviceSuitable(VkPhysicalDevice device) {
-        VkPhysicalDeviceProperties deviceProperties;
-        VkPhysicalDeviceFeatures deviceFeatures;
-        vkGetPhysicalDeviceProperties(device, &deviceProperties); // перевірка характеристик графічного пристрою
-        vkGetPhysicalDeviceFeatures(device, &deviceFeatures); // перевірка можливостей, які підтримує графічний пристрій
-
-        // виведення інформації у консоль
-        std::cout << "GPU: " << deviceProperties.deviceName << "\n";
-        std::cout << "Type: " << deviceProperties.deviceType << "\n";
-        std::cout << "Geometry shader: " << deviceFeatures.geometryShader << "\n";
-
-        // перша умова повернення перевіряє чи є пристрій інтегрованою відеокартою, друга - перевіряє чи підтримує пристрій геометричні шейдери
-        return deviceProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU && deviceFeatures.geometryShader;
-    }
+    // bool isDeviceSuitable(VkPhysicalDevice device) {
+    //     VkPhysicalDeviceProperties deviceProperties;
+    //     VkPhysicalDeviceFeatures deviceFeatures;
+    //     vkGetPhysicalDeviceProperties(device, &deviceProperties);
+    //     vkGetPhysicalDeviceFeatures(device, &deviceFeatures);
+    //
+    //     виведення інформації у консоль
+    //     std::cout << "GPU: " << deviceProperties.deviceName << "\n";
+    //     std::cout << "Type: " << deviceProperties.deviceType << "\n";
+    //     std::cout << "Geometry shader: " << deviceFeatures.geometryShader << "\n";
+    //
+    //     перша умова повернення перевіряє чи є пристрій інтегрованою відеокартою, друга - перевіряє чи підтримує пристрій геометричні шейдери
+    //     return deviceProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU && deviceFeatures.geometryShader;
+    // }
 
     void pickPhysicalDevice() {
         VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
@@ -167,16 +168,55 @@ private:
         std::vector<VkPhysicalDevice> devices(deviceCount);
         vkEnumeratePhysicalDevices(instance, &deviceCount, devices.data());
 
+        // for (const auto& device : devices) {
+        //     if (isDeviceSuitable(device)) {
+        //         physicalDevice = device;
+        //         break;
+        //     }
+        // }
+
+        // if (physicalDevice == VK_NULL_HANDLE) { перевіряє чи не вибрано пристрій
+        //     throw std::runtime_error("failed to find a suitable GPU!");
+        // }
+
+        // використання впорядкованої мапи щоб автоматично сортувати кандидатів за зростанням балів
+        std::multimap<int, VkPhysicalDevice> candidates;
+
         for (const auto& device : devices) {
-            if (isDeviceSuitable(device)) {
-                physicalDevice = device;
-                break;
-            }
+            int score = rateDeviceSuitability(device);
+            candidates.insert(std::make_pair(score, device));
         }
 
-        if (physicalDevice == VK_NULL_HANDLE) { // перевіряє чи не вибрано пристрій
+        // перевірка чи найкращий кандидат підходить взагалі
+        if (candidates.rbegin() -> first > 0) {
+            physicalDevice = candidates.rbegin() -> second;
+        } else {
             throw std::runtime_error("failed to find a suitable GPU!");
         }
+    }
+
+    int rateDeviceSuitability(VkPhysicalDevice device) {
+        VkPhysicalDeviceProperties deviceProperties;
+        VkPhysicalDeviceFeatures deviceFeatures;
+        vkGetPhysicalDeviceProperties(device, &deviceProperties); // перевірка характеристик графічного пристрою
+        vkGetPhysicalDeviceFeatures(device, &deviceFeatures); // перевірка можливостей, які підтримує графічний пристрій
+
+        int score = 0;
+
+        // інтегровані GPU мають значну перевагу в продуктивності (в даному випадку)
+        if (deviceProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU) {
+            score += 1000;
+        }
+
+        // максимальний можливий розмір текстур впливає на якість графіки
+        score += deviceProperties.limits.maxImageDimension2D;
+
+        // програма не працюватиме без геометричних шейдерів
+        if (!deviceFeatures.geometryShader) {
+            return 0;
+        }
+
+        return score;
     }
 };
 
