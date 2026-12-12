@@ -113,6 +113,7 @@ private:
 
     void initVulkan() {
         createInstance();
+        pickPhysicalDevice();
     }
     void mainLoop() {
         // створюється event поки вікно не закрите чи не сталась помилка
@@ -127,6 +128,7 @@ private:
 
         glfwTerminate();
     }
+
     void initWindow() {
         glfwInit();
 
@@ -136,6 +138,45 @@ private:
         glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
         // створюється звичайне не повноекранне вікно
         window = glfwCreateWindow(WIDTH, HEIGHT, "Vulkan", nullptr, nullptr);
+    }
+
+    bool isDeviceSuitable(VkPhysicalDevice device) {
+        VkPhysicalDeviceProperties deviceProperties;
+        VkPhysicalDeviceFeatures deviceFeatures;
+        vkGetPhysicalDeviceProperties(device, &deviceProperties); // перевірка характеристик графічного пристрою
+        vkGetPhysicalDeviceFeatures(device, &deviceFeatures); // перевірка можливостей, які підтримує графічний пристрій
+
+        // виведення інформації у консоль
+        std::cout << "GPU: " << deviceProperties.deviceName << "\n";
+        std::cout << "Type: " << deviceProperties.deviceType << "\n";
+        std::cout << "Geometry shader: " << deviceFeatures.geometryShader << "\n";
+
+        // перша умова повернення перевіряє чи є пристрій інтегрованою відеокартою, друга - перевіряє чи підтримує пристрій геометричні шейдери
+        return deviceProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU && deviceFeatures.geometryShader;
+    }
+
+    void pickPhysicalDevice() {
+        VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
+        uint32_t deviceCount = 0;
+        vkEnumeratePhysicalDevices(instance, &deviceCount, nullptr);
+
+        if (deviceCount == 0) {
+            throw std::runtime_error("failed to find GPUs with Vulkan support!");
+        }
+
+        std::vector<VkPhysicalDevice> devices(deviceCount);
+        vkEnumeratePhysicalDevices(instance, &deviceCount, devices.data());
+
+        for (const auto& device : devices) {
+            if (isDeviceSuitable(device)) {
+                physicalDevice = device;
+                break;
+            }
+        }
+
+        if (physicalDevice == VK_NULL_HANDLE) { // перевіряє чи не вибрано пристрій
+            throw std::runtime_error("failed to find a suitable GPU!");
+        }
     }
 };
 
